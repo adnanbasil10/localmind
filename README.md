@@ -12,11 +12,12 @@ of a free 30 h/week Kaggle quota (~4 h of which was wasted — see `docs/compute
 
 ## ⚠️ Read this before the tables
 
-**The pretrained base is now trained** (§8 complete — see the Pretraining table below). The §9
-post-training that gives it the router / grader / rewriter heads has **not** run, so the model is
-not yet useful to the RAG system and no quality claim is made for it.
+**The pretrained base is trained** (§8 complete — see the Pretraining table below), and the §9
+post-training chain for the router / grader / rewriter jobs has run once. Its scores come from
+template prompts that repeat the training prompts, so **no claim is made that the distilled model
+generalises** or is ready for the RAG system.
 
-Every *other* number below is a measurement of the **systems** — the tokenizer, attention backends,
+Apart from those two tables, every number below is a measurement of the **systems** — the tokenizer, attention backends,
 inference engine, retrieval fusion, caches — running on **CPU**, or on **synthetic corpora with
 deterministic stand-in models**.
 
@@ -28,9 +29,8 @@ That distinction is load-bearing, and it is labelled on every table:
 | **synthetic** | Real code, real measurement, but a synthetic corpus and/or fake embedder — the *harness* is validated, not retrieval quality on a real corpus. |
 | **not run** | Requires a GPU, network, or a trained checkpoint. **No value is invented.** |
 
-No table here reports model *quality*. The pretraining run produced a **training loss** on a
-corpus it saw ~30 times, with no held-out split — that measures optimisation, not capability. Every
-capability table (the §9 5e matrix, router accuracy, grader F1) remains `not run`.
+No table here establishes model *quality* on real tasks. The §9 5e comparison matrix against larger
+models remains `not run`.
 
 ---
 
@@ -64,7 +64,7 @@ prediction and cost ~4 GPU-hours to establish. See `docs/benchmarks.md` §"Phase
 **Remaining caveats:** **no code data** — Stack v2 was gated, then pathologically slow, then 503ing.
 One seed per arm, no CI, unlike every other table here.
 
-### The distilled control plane — 60 held-out prompts/job, 2× T4 · *measured*
+### The distilled control plane — 60 template prompts/job, 2× T4 · *measured, prompts overlap training*
 
 Distilled from **Qwen2.5-3B-Instruct** onto the 31M base.
 
@@ -78,9 +78,15 @@ Distilled from **Qwen2.5-3B-Instruct** onto the 31M base.
 grader  pred {"label": "relevant", "score": 0.85}   gold {"label": "relevant", "score": 0.9}
 ```
 
-It produced its own calibrated score rather than replaying the teacher's token — correctness is
-graded on the label for that reason. KD holdout gap **+0.029**, so this generalises rather than
-memorises.
+**Read these scores as training-distribution scores, not generalisation.** Training and evaluation
+prompts come from the same small template generator (`seed_prompts` in `localmind/post/sft.py`), which
+can only produce **19 distinct router prompts and 24 distinct rewriter prompts**. A 3,000-row pool
+contains all of them, so any router or rewriter prompt drawn from it has effectively been trained on;
+in a re-simulation with other seeds, about half of the grader prompts repeated too. The KD holdout is a
+random split of the same pool, so it has the same problem. A test set with new wording is still to be
+built.
+
+Correctness is graded on the label, not on the score. KD holdout gap: **+0.029**.
 
 **Not established:** DPO ran on *synthetic* preference pairs with KL 1,086,489 — its checkpoint is
 unusable and no DPO claim is made. Correctness is agreement with the teacher, not ground truth.
@@ -237,9 +243,10 @@ Kept deliberately, per §20 rule 2:
 - **§9's first end-to-end run was degenerate at every stage**, and each stage detected it: teacher
   memorisation, KL 4,005,490, then 100% degenerate GRPO groups. The pipeline is correct; the
   synthetic teacher is not a substitute for a real one.
-- **Phase 9 does not use Phase 6.** GRPO's sampler generates with no KV cache — ~512,000 full
-  forward passes at the configured size, which failed to finish in 40 minutes — while
-  `localmind/inference/kv_cache.py` sits in the same repo measured at 7.9× on that exact workload.
+- **Phase 9 first ran without Phase 6's lesson.** GRPO's sampler generated with no KV cache — ~512,000
+  full forward passes at the configured size, which failed to finish in 40 minutes — while
+  `localmind/inference/kv_cache.py` sat in the same repo measured at 7.9× on that exact workload.
+  Fixed since: the sampler now caches (up to 4.2× faster on the 12M proxy, identical output).
 - **Hourly Hub checkpoint pushes silently never ran** during that 4-hour job. `LOCALMIND_HUB_REPO`
   was set in the notebook and read by nothing, and `hub_due()` returned False without complaint, so
   the only copy of the model sat on a session disk about to be wiped. Fixed: the env var is now

@@ -1132,8 +1132,8 @@ Until those exist, no §9 quality claim appears anywhere in this repository.
 
 Base: v1 (`pytorch_model_step5722.pt`, held-out val ce 2.6891). Teacher: **Qwen2.5-3B-Instruct**
 via `transformers` (vLLM will not install on Kaggle). 3,000 teacher examples, 0% blank. KD capped at
-250 steps with a 10% holdout guard. Evaluated on **60 held-out prompts per job**, greedy decoding,
-2x T4. **measured**.
+250 steps with a 10% holdout guard. Evaluated on **60 prompts per job** from the same
+template generator as training, greedy decoding, 2x T4. **measured** (see the overlap warning below).
 
 ### Results
 
@@ -1160,7 +1160,7 @@ scored on the label, not the float, for exactly that reason.
 |---|---|
 | KD train loss | 0.0014 |
 | KD holdout ce | 0.0306 |
-| **KD holdout gap** | **+0.029** (bar: 1.0) — generalises, no memorisation warning |
+| **KD holdout gap** | **+0.029** (bar: 1.0) — no memorisation warning, but the holdout overlaps training (see below) |
 
 The fake-teacher run reached a near-identical training loss (0.0012) and was degenerate. The two are
 distinguishable *only* by the holdout gap, which is why that check exists.
@@ -1188,8 +1188,11 @@ signal that the grader job needs harder prompts before RL can add anything.
   `dpo_policy.pt` checkpoint should not be used.
 - **Correctness is measured against the teacher, not ground truth.** 100% agreement with
   Qwen2.5-3B means the distillation worked; it does not mean the teacher was right.
-- **Held-out prompts, not a held-out task.** The 60 prompts per job are unseen, but drawn from the
-  same seed pool and distribution as training.
+- **The evaluation prompts are not unseen.** They come from the same template generator as training
+  (`seed_prompts` in `localmind/post/sft.py`), which can only produce 19 distinct router prompts and
+  24 distinct rewriter prompts. A 3,000-row pool contains all of them; re-simulating with other seeds,
+  30-34 of 60 grader prompts repeated as well. The KD holdout split has the same overlap. These scores
+  show the student learned the templates, not that it generalises.
 - **One seed, no CI**, unlike the retrieval and inference tables.
 - Latency is **GPU** (T4). §9's claim is CPU-resident inference at p50 < 20 ms; that has not been
   measured for this checkpoint.

@@ -1,9 +1,9 @@
 # Model card — LocalMind-31M
 
-> **Status: pretrained base trained; post-training not started.** The §8 pretraining run is
-> complete and its numbers are below. The §9 router / grader / rewriter heads — the thing that makes
-> this model useful to the RAG system — have **not** been trained. Fields still marked _pending_
-> require that work.
+> **Status: this card describes the pretrained base checkpoint.** The §8 pretraining run is complete
+> and its numbers are below. The §9 router / grader / rewriter post-training has run once, but only on
+> template prompts that overlap its evaluation prompts (see `docs/benchmarks.md`, "Phase 9"), and those
+> weights are not published. Fields still marked _pending_ need a proper evaluation.
 >
 > Weights: <https://huggingface.co/Adnanbasil/localmind-31m>
 
@@ -58,7 +58,7 @@ threshold 0.8), PII scrub, 13-gram decontamination against the golden eval set.
   then returned HTTP 503. Weights were renormalised to FineWeb-Edu 71.4% / Cosmopedia-v2 21.4% /
   TinyStories 7.1%. **This model is weak at code**, and that is a data decision, not a model one.
 - The run trained 1.5B tokens over a 49.6M-token corpus, i.e. **~30 epochs**. §8 assumes 1.5B
-  *unique* tokens. Memorisation effects should be assumed until a held-out evaluation says otherwise.
+  *unique* tokens. The later held-out evaluation (val ce 2.6891) showed a modest gap of about 0.24.
 
 ## Training
 
@@ -94,17 +94,16 @@ than removed.
 ## Limitations and risks
 
 - **Not a generator.** See "Out of scope" above.
-- **Trained ~30 epochs over 49.6M tokens**, not 1.5B unique ones. Memorisation is likely and
-  unmeasured: no held-out split was built, so training loss cannot distinguish learning from
-  recall. Treat 2.4509 as a training-loss figure only.
+- **Trained ~30 epochs over 49.6M tokens**, not 1.5B unique ones. Treat 2.4509
+  as a training-loss figure only. On a later 2,000-document held-out split the model scored val ce
+  **2.6891**, a gap of about 0.24.
 - **Weak at code.** The Stack v2 portion of the mixture was unavailable; there is no code in
   this model's training data.
 - **English-centric.** The mixture is overwhelmingly English; other languages will be poor.
 - **Small-model brittleness.** Expect sensitivity to prompt format. The chat template is rendered
   by the tokenizer specifically so format drift cannot silently creep in.
-- **Not distilled yet.** The §9 SFT/KD/DPO/GRPO stages have not run, so this checkpoint has no
-  task heads and no teacher-inherited bias — it is a raw pretrained base. Once distillation
-  happens, Qwen2.5-3B-Instruct's biases will propagate and this note must be updated.
+- **The published weights are not distilled.** They are a raw pretrained base with no task training.
+  Any distilled checkpoint will inherit biases from its teacher, Qwen2.5-3B-Instruct.
 - **Web-derived corpus.** FineWeb-Edu is filtered but not curated by hand; toxic and factually
   wrong text is present at some rate.
 - **Adversarial input.** The injection classifier is a mitigation, not a guarantee. Measured block
